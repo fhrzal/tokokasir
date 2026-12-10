@@ -86,21 +86,30 @@ class ShiftController extends Controller
         /** @var Shift $shift */
         $shift = $request->attributes->get('shift');
 
-        if (! $shift->canBeClosed()) {
-            return back()->withInput()->with('error', self::earlyCloseMessage($shift));
-        }
+        return DB::transaction(function () use ($shift, $data) {
+            // Checkout mengunci baris shift yang sama sebelum menyimpan penjualan.
+            $shift = Shift::whereKey($shift->getKey())->lockForUpdate()->firstOrFail();
 
-        $summary = $shift->summary();
+            if (! $shift->isOpen()) {
+                return redirect()->route('kasir.shift.show', $shift)->with('warning', 'Shift sudah ditutup.');
+            }
 
-        $shift->update([
-            'kas_akhir' => $data['kas_akhir'],
-            'kas_seharusnya' => $summary['kas_seharusnya'],
-            'selisih' => round($data['kas_akhir'] - $summary['kas_seharusnya'], 2),
-            'catatan' => $data['catatan'] ?? null,
-            'waktu_tutup' => now(),
-        ]);
+            if (! $shift->canBeClosed()) {
+                return back()->withInput()->with('error', self::earlyCloseMessage($shift));
+            }
 
-        return redirect()->route('kasir.shift.show', $shift)->with('success', 'Shift berhasil ditutup.');
+            $summary = $shift->summary();
+
+            $shift->update([
+                'kas_akhir' => $data['kas_akhir'],
+                'kas_seharusnya' => $summary['kas_seharusnya'],
+                'selisih' => round($data['kas_akhir'] - $summary['kas_seharusnya'], 2),
+                'catatan' => $data['catatan'] ?? null,
+                'waktu_tutup' => now(),
+            ]);
+
+            return redirect()->route('kasir.shift.show', $shift)->with('success', 'Shift berhasil ditutup.');
+        });
     }
 
     public function show(Request $request, Shift $shift): View

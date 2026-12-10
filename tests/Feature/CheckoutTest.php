@@ -76,7 +76,7 @@ class CheckoutTest extends TestCase
     {
         $kasir = $this->user();
         $this->openShift($kasir);
-        $product = $this->product(['stok' => 10]);
+        $product = $this->product(['stok' => 1]);
 
         $payload = [
             'items' => [['product_id' => $product->product_id, 'qty' => 1]],
@@ -85,10 +85,43 @@ class CheckoutTest extends TestCase
         ];
 
         $first = $this->actingAs($kasir)->postJson(route('kasir.pos.store'), $payload)->assertCreated();
+        $product->update(['harga_jual' => 5000]);
         $second = $this->postJson(route('kasir.pos.store'), $payload)->assertCreated();
 
         $this->assertSame($first->json('kode_transaksi'), $second->json('kode_transaksi'));
         $this->assertSame(1, Transaction::count());
+        $this->assertSame(0, $product->fresh()->stok);
+    }
+
+    public function test_client_ref_cannot_be_reused_for_a_different_checkout(): void
+    {
+        $kasir = $this->user();
+        $shift = $this->openShift($kasir);
+        $product = $this->product();
+        $payload = [
+            'items' => [['product_id' => $product->product_id, 'qty' => 1]],
+            'metode_bayar' => 'qris',
+            'client_ref' => (string) Str::uuid(),
+        ];
+
+        $this->actingAs($kasir)->postJson(route('kasir.pos.store'), $payload)->assertCreated();
+        $changed = array_replace($payload, ['metode_bayar' => 'transfer']);
+        $this->postJson(route('kasir.pos.store'), $changed)
+            ->assertUnprocessable()->assertJsonValidationErrors('client_ref');
+
+        $shift->update(['waktu_tutup' => now()]);
+        $this->openShift($kasir);
+        $this->postJson(route('kasir.pos.store'), $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors('client_ref');
+
+        $otherCashier = $this->user();
+        $this->openShift($otherCashier);
+        $this->actingAs($otherCashier)->postJson(route('kasir.pos.store'), $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors('client_ref')
+            ->assertJsonMissingPath('struk_url');
+
+        $this->assertDatabaseCount('transactions', 1);
+        $this->assertDatabaseCount('stock_movements', 1);
         $this->assertSame(9, $product->fresh()->stok);
     }
 

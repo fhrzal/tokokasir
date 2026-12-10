@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\CheckoutService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -83,6 +84,23 @@ class AuthTest extends TestCase
         $admin->update(['status' => false]);
 
         $this->get(route('admin.dashboard'))->assertRedirect(route('login'));
+        $this->assertGuest();
+    }
+
+    public function test_deactivated_cashier_cannot_download_receipt(): void
+    {
+        $kasir = $this->user();
+        $shift = $this->openShift($kasir);
+        $product = $this->product();
+        $transaction = app(CheckoutService::class)->checkout($kasir, $shift, [
+            'items' => [['product_id' => $product->product_id, 'qty' => 1]],
+            'metode_bayar' => 'qris',
+        ]);
+
+        $this->actingAs($kasir)->get(route('struk.show', $transaction))->assertOk();
+        $kasir->update(['status' => false]);
+
+        $this->get(route('struk.pdf', $transaction))->assertRedirect(route('login'))->assertSessionHasErrors('email');
         $this->assertGuest();
     }
 }

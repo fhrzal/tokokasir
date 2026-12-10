@@ -425,6 +425,10 @@ export default (config) => {
         },
 
         openPayment() {
+            if (this.showPayment || this.processing) {
+                return;
+            }
+
             if (!this.cart.length) {
                 this.notify('Keranjang masih kosong.', 'error');
                 return;
@@ -493,7 +497,9 @@ export default (config) => {
 
                 if (response.status === 422) {
                     this.error = Object.values(data.errors ?? {}).flat().join(' ') || data.message;
-                    await this.refreshProducts();
+                    if (!data.errors?.client_ref) {
+                        await this.refreshProducts();
+                    }
                 } else if (response.status === 419) {
                     this.error = 'Sesi telah berakhir. Muat ulang halaman lalu coba lagi.';
                 } else if (response.status === 409) {

@@ -1,8 +1,13 @@
 <?php
 
+use App\Http\Middleware\EnsureActiveAccount;
+use App\Http\Middleware\EnsureKasirSchedule;
+use App\Http\Middleware\EnsureOpenShift;
+use App\Http\Middleware\EnsureRole;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -11,10 +16,13 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->web(append: [EnsureActiveAccount::class]);
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureActiveAccount::class);
+
         $middleware->alias([
-            'role' => \App\Http\Middleware\EnsureRole::class,
-            'shift.open' => \App\Http\Middleware\EnsureOpenShift::class,
-            'jadwal' => \App\Http\Middleware\EnsureKasirSchedule::class,
+            'role' => EnsureRole::class,
+            'shift.open' => EnsureOpenShift::class,
+            'jadwal' => EnsureKasirSchedule::class,
         ]);
 
         $middleware->redirectGuestsTo(fn () => route('login'));

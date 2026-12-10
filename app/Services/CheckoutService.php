@@ -6,7 +6,7 @@ use App\Models\Product;
 use App\Models\Shift;
 use App\Models\Transaction;
 use App\Models\User;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -26,30 +26,67 @@ class CheckoutService
     {
         $clientRef = $data['client_ref'] ?? null;
 
-        // Permintaan yang sama terkirim dua kali (mis. tombol ditekan ganda).
-        if ($clientRef && $existing = Transaction::where('client_ref', $clientRef)->first()) {
-            return $existing;
-        }
+        $qtyPerProduct = collect($data['items'])
+            ->groupBy('product_id')
+            ->map(fn ($rows) => (int) $rows->sum('qty'))
+            ->sortKeys()
+            ->all();
 
         try {
-            return DB::transaction(fn () => $this->store($kasir, $shift, $data, $clientRef));
-        } catch (QueryException $e) {
-            if ($clientRef && ($e->errorInfo[1] ?? null) === 1062
-                && $existing = Transaction::where('client_ref', $clientRef)->first()) {
-                return $existing;
+            return DB::transaction(function () use ($kasir, $shift, $data, $clientRef, $qtyPerProduct) {
+                $shift = Shift::whereKey($shift->getKey())
+                    ->where('user_id', $kasir->getKey())
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($clientRef && $existing = Transaction::where('client_ref', $clientRef)->first()) {
+                    return $this->resolveRetry($existing, $shift, $data, $qtyPerProduct);
+                }
+
+                if (! $shift->isOpen()) {
+                    throw ValidationException::withMessages(['shift' => 'Shift sudah ditutup. Buka shift untuk bertransaksi.']);
+                }
+
+                if ($shift->schedule?->isOverdue()) {
+                    throw ValidationException::withMessages(['shift' => 'Waktu transaksi telah berakhir. Tutup shift terlebih dahulu.']);
+                }
+
+                return $this->store($kasir, $shift, $data, $clientRef, $qtyPerProduct);
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            if ($clientRef && $existing = Transaction::where('client_ref', $clientRef)->first()) {
+                return $this->resolveRetry($existing, $shift, $data, $qtyPerProduct);
             }
 
             throw $e;
         }
     }
 
-    private function store(User $kasir, Shift $shift, array $data, ?string $clientRef): Transaction
+    private function resolveRetry(Transaction $existing, Shift $shift, array $data, array $qtyPerProduct): Transaction
     {
-        $qtyPerProduct = collect($data['items'])
-            ->groupBy('product_id')
-            ->map(fn ($rows) => (int) $rows->sum('qty'));
+        if ($existing->shift_id === $shift->shift_id
+            && $existing->user_id === $shift->user_id
+            && $existing->metode_bayar === $data['metode_bayar']
+            && $existing->referensi_bayar === ($data['referensi_bayar'] ?? null)
+            && (float) $existing->diskon === $this->discount($data, (float) $existing->subtotal)
+            && ($data['metode_bayar'] !== 'tunai' || (float) $existing->uang_diterima === round((float) ($data['uang_diterima'] ?? 0), 2))
+            && $existing->items()->orderBy('product_id')->pluck('jumlah', 'product_id')->all() === $qtyPerProduct) {
+            return $existing;
+        }
 
-        $products = Product::whereIn('product_id', $qtyPerProduct->keys())
+        throw ValidationException::withMessages([
+            'client_ref' => 'Kode transaksi sudah digunakan. Periksa Riwayat sebelum memulai transaksi baru.',
+        ]);
+    }
+
+    private function discount(array $data, float $subtotal): float
+    {
+        return min(max(0, round((float) ($data['diskon'] ?? 0), 2)), $subtotal);
+    }
+
+    private function store(User $kasir, Shift $shift, array $data, ?string $clientRef, array $qtyPerProduct): Transaction
+    {
+        $products = Product::whereIn('product_id', array_keys($qtyPerProduct))
             ->orderBy('product_id')
             ->lockForUpdate()
             ->get()
@@ -80,7 +117,7 @@ class CheckoutService
             throw ValidationException::withMessages(['items' => $errors]);
         }
 
-        $diskon = min(max(0, round((float) ($data['diskon'] ?? 0), 2)), $subtotal);
+        $diskon = $this->discount($data, $subtotal);
         $total = round($subtotal - $diskon, 2);
         $metode = $data['metode_bayar'];
 

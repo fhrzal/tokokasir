@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Services\CheckoutService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class ShiftTest extends TestCase
@@ -36,5 +38,28 @@ class ShiftTest extends TestCase
         $this->postJson(route('kasir.pos.store'), ['items' => [['product_id' => $product->product_id, 'qty' => 1]], 'metode_bayar' => 'qris'])
             ->assertStatus(409);
         $this->assertGuest();
+    }
+
+    public function test_checkout_rechecks_shift_state_before_writing_a_sale(): void
+    {
+        $kasir = $this->user();
+        $openShift = $this->openShift($kasir);
+        $product = $this->product();
+        $this->actingAs($kasir)->post(route('kasir.shift.close'), ['kas_akhir' => 100000])
+            ->assertRedirect(route('kasir.shift.show', $openShift));
+
+        // Permintaan checkout sudah membawa model shift dari sebelum penutupan.
+        try {
+            app(CheckoutService::class)->checkout($kasir, $openShift, [
+                'items' => [['product_id' => $product->product_id, 'qty' => 1]],
+                'metode_bayar' => 'qris',
+            ]);
+            $this->fail('Checkout menerima shift yang sudah ditutup.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('shift', $e->errors());
+        }
+
+        $this->assertDatabaseCount('transactions', 0);
+        $this->assertSame(10, $product->fresh()->stok);
     }
 }
