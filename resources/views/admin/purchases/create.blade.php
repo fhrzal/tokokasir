@@ -56,11 +56,19 @@
     </div>
 
     <div class="card">
-        <div class="card-header flex-wrap">
-            <h2 class="card-title">Daftar produk diterima</h2>
-            <div class="relative w-full sm:w-72">
-                <x-icon name="barcode" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
-                <input x-model="scan" @keydown.enter.prevent="scanEnter()" type="text" class="input pl-9" placeholder="Scan barcode untuk menambah…">
+        <div class="card-header"><h2 class="card-title">Daftar produk diterima</h2></div>
+        <div class="border-b border-slate-100 px-5 py-3" @barcode-scanned.stop="scanCode($event.detail.code)">
+            <div class="max-w-lg">
+                <label for="scan-barang-masuk" class="label">Barcode produk</label>
+                <x-barcode-camera>
+                    <div class="relative">
+                        <x-icon name="barcode" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
+                        <input id="scan-barang-masuk" x-model="scan" @keydown.enter.prevent="scanEnter()" type="text" autocomplete="off"
+                               class="input pl-9" placeholder="Scan atau ketik lalu tekan Enter">
+                    </div>
+                </x-barcode-camera>
+                <p role="status" x-show="scanMessage" x-cloak x-text="scanMessage" class="mt-2 text-sm"
+                   :class="scanFound ? 'text-emerald-700' : 'text-red-700'"></p>
             </div>
         </div>
         <div class="table-wrap">

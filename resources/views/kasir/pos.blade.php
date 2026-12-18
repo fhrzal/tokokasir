@@ -10,6 +10,7 @@
 @section('content')
 <div x-data="pos(@js([
         'products' => $products,
+        'shiftId' => $shift->getKey(),
         'storeUrl' => route('kasir.pos.store'),
         'productsUrl' => route('kasir.pos.products'),
         'shiftUrl' => route('kasir.shift.create'),
@@ -101,22 +102,39 @@
             </div>
         </div>
 
-        <div class="h-[50vh] overflow-y-auto p-4 md:h-auto md:flex-1">
-            <div class="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-                <template x-for="p in filteredProducts" :key="p.id">
-                    <button type="button" @click="add(p); focusSearch()" :disabled="stockLeft(p) <= 0"
-                            class="card group flex flex-col p-3 text-left transition hover:-translate-y-0.5 hover:shadow-md hover:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
-                            :class="lastAddedId === p.id && 'ring-2 ring-brand-500'">
-                        <span class="font-mono text-[11px] text-slate-400" x-text="p.kode"></span>
-                        <span class="mt-1 line-clamp-2 min-h-10 text-sm leading-5 font-semibold text-slate-800" x-text="p.nama"></span>
-                        <span class="mt-2 flex items-end justify-between gap-2">
-                            <span class="font-bold text-slate-900" x-text="rupiah(p.harga)"></span>
-                            <span class="badge" :class="stockLeft(p) <= 0 ? 'badge-red' : (stockLeft(p) <= 5 ? 'badge-yellow' : 'badge-gray')"
-                                  x-text="stockLeft(p) <= 0 ? 'Habis' : 'Stok ' + stockLeft(p)"></span>
-                        </span>
-                    </button>
-                </template>
-            </div>
+        <div class="h-[50vh] overflow-auto bg-white md:h-auto md:flex-1">
+            <table class="w-full text-sm" aria-label="Daftar produk" x-show="filteredProducts.length" x-cloak>
+                <thead class="sticky top-0 z-10 bg-slate-50 text-left text-xs font-semibold text-slate-600 shadow-[0_1px_0_var(--color-slate-200)]">
+                    <tr>
+                        <th scope="col" class="px-3 py-2.5 sm:px-4">Produk</th>
+                        <th scope="col" class="px-2 py-2.5 text-right sm:px-3">Harga</th>
+                        <th scope="col" class="px-2 py-2.5 text-right sm:px-3">Stok</th>
+                        <th scope="col" class="px-2 py-2.5 text-right sm:pr-4"><span class="sr-only">Tambah ke keranjang</span></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    <template x-for="p in filteredProducts" :key="p.id">
+                        <tr :class="lastAddedId === p.id ? 'bg-brand-50' : 'hover:bg-slate-50'">
+                            <th scope="row" class="px-3 py-2 text-left align-middle sm:px-4">
+                                <span class="block font-semibold break-words text-slate-800" x-text="p.nama"></span>
+                                <span class="mt-0.5 block font-mono text-xs font-normal break-all text-slate-500" x-text="p.kode"></span>
+                            </th>
+                            <td class="px-2 py-2 text-right font-semibold whitespace-nowrap text-slate-900 tabular-nums sm:px-3" x-text="rupiah(p.harga)"></td>
+                            <td class="px-2 py-2 text-right tabular-nums sm:px-3">
+                                <span class="badge" :class="stockLeft(p) <= 0 ? 'badge-red' : (stockLeft(p) <= 5 ? 'badge-yellow' : 'badge-gray')"
+                                      x-text="stockLeft(p) <= 0 ? 'Habis' : stockLeft(p)"></span>
+                            </td>
+                            <td class="px-2 py-2 text-right sm:pr-4">
+                                <button type="button" @click="add(p); focusSearch()" :disabled="stockLeft(p) <= 0"
+                                        class="btn btn-secondary btn-sm min-h-9 min-w-9 whitespace-nowrap"
+                                        :aria-label="'Tambah ' + p.nama + ' ke keranjang'">
+                                    <x-icon name="plus" class="size-4" /><span class="hidden xl:inline">Tambah</span>
+                                </button>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
             <template x-if="!filteredProducts.length">
                 <x-empty icon="search" message="Produk tidak ditemukan." />
             </template>
@@ -264,7 +282,8 @@
                 <div x-show="metode === 'qris'" x-cloak class="space-y-3">
                     <div class="flex flex-col items-center rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200">
                         @if ($qrisExists)
-                            <img src="{{ asset($qrisPath) }}" alt="QRIS {{ config('tokokasir.nama') }}" class="size-48 rounded-lg bg-white object-contain p-2">
+                            <img src="{{ asset($qrisPath) }}" alt="QRIS {{ config('tokokasir.nama') }}" class="h-auto w-full max-w-80 rounded-lg bg-white">
+                            <a href="{{ asset($qrisPath) }}" target="_blank" rel="noopener" class="mt-2 text-sm font-medium text-brand-700 hover:underline">Buka ukuran asli</a>
                         @else
                             <div class="grid size-40 place-items-center rounded-lg border-2 border-dashed border-slate-300 bg-white text-slate-400">
                                 <x-icon name="qr" class="size-16" />

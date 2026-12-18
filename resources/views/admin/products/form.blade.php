@@ -15,15 +15,26 @@
         @if ($product->exists) @method('PUT') @endif
 
         <div class="grid gap-5 p-6 sm:grid-cols-2">
-            <div>
+            <div x-data="{ barcodeError: '' }">
                 <label for="kode_produk" class="label">Kode produk / barcode</label>
-                <div class="relative">
-                    <x-icon name="barcode" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
-                    <input id="kode_produk" name="kode_produk" value="{{ old('kode_produk', $product->kode_produk) }}" required maxlength="30"
-                           class="input pl-9 font-mono @error('kode_produk') input-error @enderror" placeholder="Scan atau ketik kode"
-                           @keydown.enter.prevent="$refs.nama.focus()">
-                </div>
-                <p class="hint">Arahkan barcode scanner ke kolom ini untuk mengisi otomatis.</p>
+                <x-barcode-camera @barcode-scanned.stop="
+                    if (/^[A-Za-z0-9.-]{1,30}$/.test($event.detail.code)) {
+                        barcodeError = '';
+                        $refs.kode.value = $event.detail.code;
+                        $refs.nama.focus();
+                    } else {
+                        barcodeError = 'Barcode bukan kode produk yang valid.';
+                    }
+                ">
+                    <div class="relative">
+                        <x-icon name="barcode" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
+                        <input id="kode_produk" name="kode_produk" x-ref="kode" value="{{ old('kode_produk', $product->kode_produk) }}" required maxlength="30"
+                               class="input pl-9 font-mono @error('kode_produk') input-error @enderror" placeholder="Ketik atau scan kode"
+                               autocomplete="off" @input="barcodeError = ''" @keydown.enter.prevent="$refs.nama.focus()">
+                    </div>
+                </x-barcode-camera>
+                <p class="hint">Untuk scanner USB, fokuskan kursor di kolom kode.</p>
+                <p x-show="barcodeError" x-cloak x-text="barcodeError" class="error-text" role="alert"></p>
                 <x-field-error name="kode_produk" />
             </div>
             <div>

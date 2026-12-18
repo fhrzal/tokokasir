@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\CashierSessionEvent;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\StockMovement;
@@ -26,6 +27,7 @@ class DashboardController extends Controller
                 ->latest('tanggal')->limit(5)->get(),
             'recentMovements' => StockMovement::with('product', 'user')
                 ->where('jenis', '!=', 'penjualan')->latest('waktu')->limit(6)->get(),
+            'recentCashierEvents' => CashierSessionEvent::with('user')->latest('id')->limit(8)->get(),
         ]);
     }
 }

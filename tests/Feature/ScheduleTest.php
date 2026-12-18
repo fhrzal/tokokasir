@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\CashierSessionEvent;
 use App\Models\ShiftSchedule;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -25,6 +26,7 @@ class ScheduleTest extends TestCase
 
         $this->login($kasir)->assertSessionHasErrors(['email' => 'Anda tidak memiliki jadwal shift saat ini. Hubungi admin atau pemilik toko.']);
         $this->assertGuest();
+        $this->assertDatabaseCount('cashier_session_events', 0);
     }
 
     public function test_kasir_can_login_only_within_tolerance_before_schedule_starts(): void
@@ -39,6 +41,9 @@ class ScheduleTest extends TestCase
         $this->travel(16)->minutes();
         $this->login($kasir)->assertRedirect(route('kasir.pos'));
         $this->assertAuthenticatedAs($kasir);
+        $this->assertDatabaseHas('cashier_session_events', [
+            'user_id' => $kasir->user_id, 'shift_id' => null, 'action' => CashierSessionEvent::LOGIN,
+        ]);
     }
 
     public function test_kasir_cannot_login_after_schedule_ends(): void
@@ -121,13 +126,49 @@ class ScheduleTest extends TestCase
         $this->assertFalse($shift->fresh()->isOpen());
     }
 
-    public function test_kasir_cannot_logout_while_shift_is_open(): void
+    public function test_kasir_can_logout_and_resume_the_same_shift_and_admin_sees_the_event(): void
     {
         $kasir = $this->user();
-        $this->openShift($kasir, 100000, $this->schedule($kasir));
+        $shift = $this->openShift($kasir, 100000, $this->schedule($kasir));
 
-        $this->actingAs($kasir)->post(route('logout'))->assertRedirect(route('kasir.shift.edit'));
-        $this->assertAuthenticatedAs($kasir);
+        $this->login($kasir)->assertRedirect(route('kasir.pos'));
+        $this->get(route('kasir.pos'))->assertOk()->assertSee('Keluar tanpa menutup shift');
+        $this->post(route('logout'))->assertRedirect(route('login'));
+
+        $this->assertGuest();
+        $this->assertTrue($shift->fresh()->isOpen());
+        $this->assertDatabaseHas('cashier_session_events', [
+            'user_id' => $kasir->user_id, 'shift_id' => $shift->shift_id, 'action' => CashierSessionEvent::LOGOUT,
+        ]);
+
+        $this->travel(1)->minutes();
+        $this->login($kasir)->assertRedirect(route('kasir.pos'));
+        $this->assertSame($shift->shift_id, $kasir->openShift()->first()->shift_id);
+        $this->assertDatabaseHas('cashier_session_events', [
+            'user_id' => $kasir->user_id,
+            'shift_id' => $shift->shift_id,
+            'action' => CashierSessionEvent::LOGIN,
+            'created_at' => now()->toDateTimeString(),
+        ]);
+
+        $this->actingAs($this->user(User::ROLE_ADMIN))->get(route('admin.dashboard'))
+            ->assertOk()->assertSeeTextInOrder([
+                'Aktivitas masuk dan keluar kasir', $kasir->nama, 'Masuk kembali', now()->format('H:i:s'),
+                'Terbuka #'.$shift->shift_id, $kasir->nama, 'Keluar',
+            ]);
+    }
+
+    public function test_kasir_logout_without_open_shift_is_recorded_and_admin_logout_is_not(): void
+    {
+        $kasir = $this->user();
+        $this->actingAs($kasir)->post(route('logout'))->assertRedirect(route('login'));
+        $this->assertGuest();
+
+        $this->actingAs($this->user(User::ROLE_ADMIN))->post(route('logout'))->assertRedirect(route('login'));
+        $this->assertDatabaseCount('cashier_session_events', 1);
+        $this->assertDatabaseHas('cashier_session_events', [
+            'user_id' => $kasir->user_id, 'shift_id' => null, 'action' => CashierSessionEvent::LOGOUT,
+        ]);
     }
 
     public function test_sales_are_blocked_after_schedule_end_plus_tolerance(): void

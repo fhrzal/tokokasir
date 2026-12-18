@@ -1,8 +1,6 @@
 import BarcodeScanner, { beep, cameraErrorMessage, cameraSupported } from './barcode-scanner';
 import { parseNumber, rupiah, uuid } from './format';
 
-const CART_KEY = 'tokokasir.cart';
-
 /** Kamera dinyalakan lagi otomatis setelah transaksi bila sebelumnya aktif. */
 const CAMERA_KEY = 'tokokasir.camera';
 
@@ -34,6 +32,7 @@ const storage = {
  * scan lewat kamera, keranjang, diskon, dan pembayaran multi-metode.
  */
 export default (config) => {
+    const cartKey = `tokokasir.cart.${config.shiftId}`;
     // Objek kamera disimpan di luar state Alpine agar tidak dibungkus Proxy.
     let scanner = null;
     let lastScan = { code: null, at: 0 };
@@ -547,7 +546,7 @@ export default (config) => {
 
         restoreCart() {
             try {
-                const saved = JSON.parse(sessionStorage.getItem(CART_KEY) ?? 'null');
+                const saved = JSON.parse(sessionStorage.getItem(cartKey) ?? 'null');
                 if (!saved?.cart?.length) return;
 
                 const byId = new Map(this.products.map((p) => [p.id, p]));
@@ -564,7 +563,7 @@ export default (config) => {
 
         saveCart() {
             try {
-                sessionStorage.setItem(CART_KEY, JSON.stringify({ cart: this.cart, diskonInput: this.diskonInput, diskonMode: this.diskonMode }));
+                sessionStorage.setItem(cartKey, JSON.stringify({ cart: this.cart, diskonInput: this.diskonInput, diskonMode: this.diskonMode }));
             } catch {
                 // sessionStorage tidak tersedia
             }
@@ -572,7 +571,7 @@ export default (config) => {
 
         clearSavedCart() {
             try {
-                sessionStorage.removeItem(CART_KEY);
+                sessionStorage.removeItem(cartKey);
             } catch {
                 // sessionStorage tidak tersedia
             }

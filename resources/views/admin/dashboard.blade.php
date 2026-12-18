@@ -14,6 +14,37 @@
     <x-stat label="Supplier" :value="$stats['supplier']" icon="truck" tone="slate" />
 </div>
 
+<section class="card mb-6">
+    <div class="card-header">
+        <h2 class="card-title">Aktivitas masuk dan keluar kasir</h2>
+    </div>
+    @if ($recentCashierEvents->isEmpty())
+        <x-empty icon="logout" message="Belum ada aktivitas masuk atau keluar kasir." />
+    @else
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th scope="col">Kasir</th><th scope="col">Aktivitas</th><th scope="col">Waktu</th><th scope="col">Shift saat aktivitas</th></tr></thead>
+                <tbody>
+                    @foreach ($recentCashierEvents as $event)
+                        <tr>
+                            <td class="font-semibold">{{ $event->user->nama }}</td>
+                            <td><span class="badge {{ $event->action === \App\Models\CashierSessionEvent::LOGIN ? 'badge-blue' : 'badge-gray' }}">{{ $event->actionLabel() }}</span></td>
+                            <td><time datetime="{{ $event->created_at->toIso8601String() }}">{{ $event->created_at->translatedFormat('d M Y, H:i:s') }}</time></td>
+                            <td>
+                                @if ($event->shift_id !== null)
+                                    <span class="badge badge-yellow">Terbuka #{{ $event->shift_id }}</span>
+                                @else
+                                    <span class="badge badge-gray">Tidak ada shift terbuka</span>
+                                @endif
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+</section>
+
 <div class="grid gap-6 xl:grid-cols-5">
     <div class="card xl:col-span-3">
         <div class="card-header">

@@ -66,15 +66,12 @@
                         <div class="font-semibold">{{ $user->nama }}</div>
                         <div class="text-xs text-slate-400">{{ $user->roleLabel() }}</div>
                     </div>
-                    {{-- Kasir baru dapat keluar setelah menutup shift. --}}
-                    @unless ($user->openShift)
-                        <form method="POST" action="{{ route('logout') }}">
-                            @csrf
-                            <button type="submit" class="btn btn-sm bg-white/10 text-white hover:bg-white/20" title="Keluar">
-                                <x-icon name="logout" class="size-4" /><span class="hidden sm:inline">Keluar</span>
-                            </button>
-                        </form>
-                    @endunless
+                    <form method="POST" action="{{ route('logout') }}">
+                        @csrf
+                        <button type="submit" class="btn btn-sm bg-white/10 text-white hover:bg-white/20" title="Keluar tanpa menutup shift" aria-label="Keluar tanpa menutup shift">
+                            <x-icon name="logout" class="size-4" /><span class="hidden sm:inline">Keluar</span>
+                        </button>
+                    </form>
                     <button type="button" class="md:hidden" @click="open = !open" aria-label="Menu"><x-icon name="menu" class="size-6" /></button>
                 </div>
             </div>

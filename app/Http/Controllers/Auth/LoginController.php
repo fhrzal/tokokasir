@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\CashierSessionEvent;
 use App\Models\ShiftSchedule;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -42,11 +44,21 @@ class LoginController extends Controller
         // Kasir hanya dapat masuk sesuai jadwal shift, kecuali masih ada shift
         // terbuka yang harus ditutup.
         $user = Auth::user();
-        if ($user->hasRole(User::ROLE_KASIR) && ! $user->openShift()->exists() && ! $user->currentSchedule()) {
-            Auth::logout();
+        if ($user->hasRole(User::ROLE_KASIR)) {
+            $shift = $user->openShift()->first();
 
-            throw ValidationException::withMessages([
-                'email' => ShiftSchedule::unavailableMessage($user),
+            if (! $shift && ! $user->currentSchedule()) {
+                Auth::logout();
+
+                throw ValidationException::withMessages([
+                    'email' => ShiftSchedule::unavailableMessage($user),
+                ]);
+            }
+
+            CashierSessionEvent::create([
+                'user_id' => $user->getKey(),
+                'shift_id' => $shift?->getKey(),
+                'action' => CashierSessionEvent::LOGIN,
             ]);
         }
 
@@ -59,9 +71,16 @@ class LoginController extends Controller
     {
         $user = $request->user();
 
-        if ($user->hasRole(User::ROLE_KASIR) && $user->openShift()->exists()) {
-            return redirect()->route('kasir.shift.edit')
-                ->with('warning', 'Tutup shift terlebih dahulu sebelum keluar.');
+        if ($user->hasRole(User::ROLE_KASIR)) {
+            DB::transaction(function () use ($user) {
+                $shift = $user->openShift()->lockForUpdate()->first();
+
+                CashierSessionEvent::create([
+                    'user_id' => $user->getKey(),
+                    'shift_id' => $shift?->getKey(),
+                    'action' => CashierSessionEvent::LOGOUT,
+                ]);
+            });
         }
 
         Auth::guard('web')->logout();

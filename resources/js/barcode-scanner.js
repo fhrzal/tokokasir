@@ -1,5 +1,5 @@
 /**
- * Pemindai barcode lewat kamera untuk halaman kasir.
+ * Pemindai barcode lewat kamera untuk halaman kasir dan admin.
  *
  * Memakai BarcodeDetector bawaan browser bila tersedia (Chrome Android,
  * ChromeOS, macOS). Browser lain memakai ZXing (WebAssembly) yang dimuat

@@ -7,6 +7,8 @@ export default (config) => ({
     products: config.products,
     items: config.old?.length ? config.old : [],
     scan: '',
+    scanMessage: '',
+    scanFound: false,
 
     init() {
         if (!this.items.length) {
@@ -44,20 +46,26 @@ export default (config) => ({
     },
 
     scanEnter() {
-        const code = this.scan.trim().toLowerCase();
+        this.scanCode(this.scan);
+    },
+
+    scanCode(value) {
+        const code = value.trim().toLowerCase();
         if (!code) return;
 
         const p = this.products.find((x) => x.kode.toLowerCase() === code);
         this.scan = '';
+        this.scanFound = Boolean(p);
 
         if (!p) {
-            alert('Kode produk tidak ditemukan.');
+            this.scanMessage = 'Kode tidak ditemukan di daftar produk aktif.';
             return;
         }
 
         const existing = this.items.find((r) => Number(r.product_id) === p.id);
         if (existing) {
             existing.qty = Number(existing.qty) + 1;
+            this.scanMessage = `${p.nama} ditambahkan · jumlah ${existing.qty}.`;
             return;
         }
 
@@ -68,6 +76,7 @@ export default (config) => ({
         } else {
             this.addRow(p);
         }
+        this.scanMessage = `${p.nama} ditambahkan · jumlah 1.`;
     },
 
     subtotal(row) {
